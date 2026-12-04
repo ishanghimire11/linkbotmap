@@ -1,0 +1,95 @@
+// Shared types for the crawler and the map UI.
+// Pure TypeScript: no Next.js or React imports in src/lib/crawler, ever.
+
+export type CrawlOptions = {
+  /** What the user typed, e.g. "wright.edu" */
+  startUrl: string;
+  /** Max pages (nodes) to discover and fetch. */
+  maxPages: number;
+  /** Max clicks from the homepage. Pages at this depth are fetched, but
+   *  new pages found on them are not added. */
+  maxDepth: number;
+  /** Treat sub.example.com as part of example.com */
+  includeSubdomains: boolean;
+  /** Parallel requests. Keep small (2–4) to be polite. */
+  concurrency: number;
+  /** Minimum gap between request starts, in ms (politeness). */
+  minRequestIntervalMs: number;
+  /** Per-request timeout, in ms. */
+  requestTimeoutMs: number;
+  /** User-agent sent to sites. */
+  userAgent: string;
+};
+
+export const DEFAULT_CRAWL_OPTIONS: Omit<CrawlOptions, "startUrl"> = {
+  maxPages: 500,
+  maxDepth: 3,
+  includeSubdomains: false,
+  concurrency: 4,
+  minRequestIntervalMs: 250, // ~4 requests/sec max
+  requestTimeoutMs: 10_000,
+  userAgent: "LinkMapBot/0.1 (+https://example.com/bot)", // TODO: your domain
+};
+
+export type CrawlPage = {
+  id: number;
+  /** Normalized absolute URL (the node key). */
+  url: string;
+  /** Path + query, for display ("/admissions"). */
+  path: string;
+  title: string | null;
+  /** Clicks from the homepage. null = never reached through links (sitemap only). */
+  depth: number | null;
+  /** HTTP status of the final response. null = not fetched. */
+  status: number | null;
+  /** Where a redirect ended up, if it redirected. */
+  redirectedTo?: string;
+  inSitemap: boolean;
+  /** "link" = discovered by following links, "sitemap" = only in sitemap.xml */
+  foundBy: "link" | "sitemap";
+  /** Why the page couldn't be fetched/parsed, if it failed. */
+  error?: string;
+};
+
+/** [fromPageId, toPageId] */
+export type CrawlLink = [number, number];
+
+export type ExternalDomain = { domain: string; count: number };
+
+export type SiteMap = {
+  id: string;
+  site: string; // hostname, e.g. "www.wright.edu"
+  startUrl: string; // final start URL after redirects
+  crawledAt: string; // ISO date
+  durationMs: number;
+  limits: Pick<CrawlOptions, "maxPages" | "maxDepth" | "includeSubdomains">;
+  pages: CrawlPage[];
+  links: CrawlLink[];
+  external: ExternalDomain[];
+  stats: {
+    pagesFetched: number;
+    sitemapUrls: number;
+    /** True if maxPages/maxDepth cut the crawl short. */
+    truncated: boolean;
+    robotsBlocked: number;
+  };
+};
+
+export type CrawlProgress = {
+  fetched: number;
+  discovered: number;
+  depth: number;
+  currentUrl?: string;
+};
+
+export type CrawlCallbacks = {
+  onProgress?: (p: CrawlProgress) => void;
+  signal?: AbortSignal;
+};
+
+/** Events streamed from /api/crawl as newline-delimited JSON. */
+export type CrawlStreamEvent =
+  | { type: "start"; startUrl: string }
+  | ({ type: "progress" } & CrawlProgress)
+  | { type: "done"; map: SiteMap }
+  | { type: "error"; message: string };
