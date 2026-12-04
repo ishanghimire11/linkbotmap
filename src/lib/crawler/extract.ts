@@ -31,7 +31,7 @@ export function extractLinks(html: string, pageUrl: string): Extracted {
   const noFollow = robotsMeta.includes("nofollow") || robotsMeta.includes("none");
 
   const hrefs: string[] = [];
-  $("a[href]").each((_, el) => {
+  $("a[href], area[href]").each((_, el) => {
     const href = $(el).attr("href");
     if (href) hrefs.push(href);
   });

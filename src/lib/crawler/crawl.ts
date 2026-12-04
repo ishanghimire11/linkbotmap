@@ -75,7 +75,7 @@ export async function crawlSite(options: CrawlOptions, callbacks: CrawlCallbacks
   if (!robots.isAllowed(startUrl)) {
     throw new CrawlError("This site's robots.txt doesn't allow crawling");
   }
-  const crawlDelayMs = robots.crawlDelaySec ? Math.min(robots.crawlDelaySec * 1000, 10_000) : 0;
+  const crawlDelayMs = robots.crawlDelaySec ? Math.min(robots.crawlDelaySec * 1000, 2_000) : 0; 
   const intervalMs = Math.max(options.minRequestIntervalMs, crawlDelayMs);
   const concurrency = crawlDelayMs > 0 ? 1 : options.concurrency;
 
@@ -86,7 +86,7 @@ export async function crawlSite(options: CrawlOptions, callbacks: CrawlCallbacks
     nextRequestAt = at + intervalMs;
     if (at > now) await sleep(at - now);
   }
-
+ 
   // 3. Graph state
   const pages: CrawlPage[] = [];
   const idByUrl = new Map<string, number>();
