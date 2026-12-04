@@ -69,8 +69,9 @@ export type SiteMap = {
   stats: {
     pagesFetched: number;
     sitemapUrls: number;
-    /** True if maxPages/maxDepth cut the crawl short. */
     truncated: boolean;
+    hitPageLimit: boolean;
+    hitDepthLimit: boolean;
     robotsBlocked: number;
   };
 };

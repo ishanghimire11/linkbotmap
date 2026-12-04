@@ -94,7 +94,7 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight }: 
 
       const sigma = new SigmaCtor(graph, containerRef.current, {
         hideEdgesOnMove: true,
-        labelRenderedSizeThreshold: 9,
+        labelRenderedSizeThreshold: 15,        
         labelSize: 12,
         labelColor: { color: "#52525b" },
         zIndex: true,
@@ -140,7 +140,7 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight }: 
               res.hidden = true;
             }
           } else if (st.highlightSet) {
-            res.hidden = true;
+              res.hidden = true;         
           }
           return res;
         },
@@ -165,7 +165,7 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight }: 
 
       // Layout in a Web Worker, then stop once it has settled.
       const settings = fa2.default.inferSettings(graph);
-      const fa2Layout = new FA2Layout(graph, { settings: { ...settings, slowDown: 5 } });
+      const fa2Layout = new FA2Layout(graph, { settings: { ...settings, slowDown: 5, scalingRatio: 10 } });      
       layout = fa2Layout;
       fa2Layout.start();
       stopTimer = setTimeout(() => layout?.stop(), 2500 + Math.min(graph.order * 8, 6000));

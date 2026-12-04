@@ -51,7 +51,6 @@ export async function crawlSite(options: CrawlOptions, callbacks: CrawlCallbacks
   const startedAt = Date.now();
   const fetchOpts = { userAgent: options.userAgent, timeoutMs: options.requestTimeoutMs, signal };
 
-  // 1. Resolve the start URL (follow redirects: wright.edu -> www.wright.edu)
   let typedUrl: string;
   try {
     typedUrl = normalizeStartUrl(options.startUrl);
@@ -94,7 +93,8 @@ export async function crawlSite(options: CrawlOptions, callbacks: CrawlCallbacks
   const linkKeys = new Set<string>();
   const links: CrawlLink[] = [];
   const external = new Map<string, number>();
-  let truncated = false;
+  let hitPageLimit = false;
+  let hitDepthLimit = false;  
   let robotsBlocked = 0;
   let fetched = 0;
 
@@ -165,8 +165,12 @@ export async function crawlSite(options: CrawlOptions, callbacks: CrawlCallbacks
       let targetId = idByUrl.get(finalKey);
       const isNew = targetId === undefined;
       if (isNew) {
-        if (depth >= options.maxDepth || pages.length >= options.maxPages) {
-          truncated = true;
+                if (depth >= options.maxDepth) {
+          hitDepthLimit = true; // there are pages deeper than we go
+          return [];
+        }
+        if (pages.length >= options.maxPages) {
+          hitPageLimit = true; // there are more pages than we allow
           return [];
         }
         targetId = addPage(finalKey, depth + 1, "link");
@@ -195,9 +199,13 @@ export async function crawlSite(options: CrawlOptions, callbacks: CrawlCallbacks
       let targetId = idByUrl.get(target);
 
       if (targetId === undefined) {
-        if (depth >= options.maxDepth || pages.length >= options.maxPages) {
-          truncated = true; // there was more site beyond our limits
-          continue;
+                if (depth >= options.maxDepth) {
+          hitDepthLimit = true;
+          return [];
+        }
+        if (pages.length >= options.maxPages) {
+          hitPageLimit = true;
+          return [];
         }
         targetId = addPage(target, depth + 1, "link");
         discovered.push(targetId);
@@ -224,6 +232,7 @@ export async function crawlSite(options: CrawlOptions, callbacks: CrawlCallbacks
   //    Only trustworthy if the crawl wasn't cut short; otherwise "not reached"
   //    may just mean "beyond our page limit".
   let sitemapUrls: string[] = [];
+  const truncated = hitPageLimit || hitDepthLimit;
   try {
     sitemapUrls = await loadSitemapUrls(startUrl, robots.sitemaps, options.userAgent, options.requestTimeoutMs, signal);
   } catch (e) {
@@ -268,7 +277,8 @@ export async function crawlSite(options: CrawlOptions, callbacks: CrawlCallbacks
       pagesFetched: fetched,
       sitemapUrls: sitemapUrls.length,
       truncated,
-      robotsBlocked,
+      hitPageLimit,
+      hitDepthLimit,      robotsBlocked,
     },
   };
 }

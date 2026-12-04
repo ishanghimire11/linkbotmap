@@ -1,8 +1,7 @@
 // Run with: npx vitest   (install first: npm i -D vitest)
 import { describe, expect, it } from "vitest";
 
-import { computeInsights, issuesFor, pathFromHome } from "@/lib/graph/insights";
-
+import { computeInsights, issuesFor, pathFromHome } from "../../graph/insights";
 import { isPrivateIp } from "../ssrf";
 import { parseSitemapXml } from "../sitemap";
 import type { SiteMap } from "../types";
@@ -59,7 +58,7 @@ const map: SiteMap = {
   limits: { maxPages: 500, maxDepth: 3, includeSubdomains: false },
   pages: [page(0, 0), page(1, 1), page(2, 1), page(3, 2), page(4, 3, { status: 404 }), page(5, null)],
   links: [[0, 1], [0, 2], [1, 3], [2, 3], [3, 4], [1, 0], [2, 0]],
-  external: [], stats: { pagesFetched: 5, sitemapUrls: 6, truncated: false, robotsBlocked: 0 },
+  external: [], stats: { pagesFetched: 5, sitemapUrls: 6, truncated: false, hitPageLimit: false, hitDepthLimit: false, robotsBlocked: 0 },
 };
 const ins = computeInsights(map);
 assert.deepEqual(ins.inDegree, [2, 1, 1, 2, 1, 0]);

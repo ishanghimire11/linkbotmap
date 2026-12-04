@@ -67,8 +67,10 @@ export function IssuesPanel({ map, insights, onSelect }: Props) {
 
         {map.stats.truncated && (
           <p className="rounded-md border p-2 text-xs text-muted-foreground">
-            This site is bigger than the free limit ({map.limits.maxPages} pages, {map.limits.maxDepth} clicks), so the map
-            shows part of it. Orphan detection needs a complete crawl, so it was skipped.
+            {map.stats.hitPageLimit
+              ? `Stopped at the ${map.limits.maxPages}-page limit, so the map shows part of this site.`
+              : `Some pages are more than ${map.limits.maxDepth} clicks from the homepage, so they weren't crawled.`}{" "}
+            Orphan detection needs a complete crawl, so it was skipped.
           </p>
         )}
 
