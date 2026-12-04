@@ -3,125 +3,186 @@
 // Side panel for the selected page: details, issues, path from home,
 // and clickable "linked from" / "links to" lists.
 
-import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
 import type { SiteMap } from "@/lib/crawler/types";
 import { issuesFor, pathFromHome, type Insights } from "@/lib/graph/insights";
+
+import { colorForPage, EDGE_IN_COLOR, EDGE_OUT_COLOR } from "./colors";
 
 type Props = {
   map: SiteMap;
   insights: Insights;
   id: number;
   onSelect: (id: number) => void;
+  onClose: () => void;
 };
 
 const LIST_LIMIT = 200;
+const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
-function PageList({ title, ids, map, onSelect }: { title: string; ids: number[]; map: SiteMap; onSelect: (id: number) => void }) {
+function PageList({
+  title,
+  lineColor,
+  ids,
+  map,
+  insights,
+  onSelect,
+}: {
+  title: string;
+  lineColor: string;
+  ids: number[];
+  map: SiteMap;
+  insights: Insights;
+  onSelect: (id: number) => void;
+}) {
+  const broken = new Set(insights.broken);
   return (
-    <div className="flex flex-col gap-1">
-      <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {title} ({ids.length})
+    <section className="flex flex-col gap-2">
+      <h4 className="flex items-center gap-2 text-sm font-semibold">
+        <span aria-hidden className="h-0.5 w-4 rounded-full" style={{ backgroundColor: lineColor }} />
+        {title}
+        <span className="font-normal tabular-nums text-muted-foreground">{ids.length}</span>
       </h4>
       {ids.length === 0 ? (
         <p className="text-sm text-muted-foreground">None</p>
       ) : (
-        <ul className="flex flex-col">
+        <ul className="flex flex-col rounded-xl border border-border bg-card p-1.5">
           {ids.slice(0, LIST_LIMIT).map((pid) => (
             <li key={pid}>
               <button
                 type="button"
                 onClick={() => onSelect(pid)}
-                className="w-full truncate rounded px-1.5 py-1 text-left text-sm hover:bg-muted"
+                className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted ${FOCUS_RING}`}
                 title={map.pages[pid].url}
               >
-                {map.pages[pid].title ?? map.pages[pid].path}
+                <span
+                  aria-hidden
+                  className="size-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: colorForPage(map.pages[pid].depth, broken.has(pid)) }}
+                />
+                <span className="truncate">{map.pages[pid].title ?? map.pages[pid].path}</span>
               </button>
             </li>
           ))}
           {ids.length > LIST_LIMIT && (
-            <li className="px-1.5 text-xs text-muted-foreground">+{ids.length - LIST_LIMIT} more</li>
+            <li className="px-2 py-1 text-xs text-muted-foreground">+{ids.length - LIST_LIMIT} more</li>
           )}
         </ul>
       )}
-    </div>
+    </section>
   );
 }
 
-export function PagePanel({ map, insights, id, onSelect }: Props) {
+export function PagePanel({ map, insights, id, onSelect, onClose }: Props) {
   const page = map.pages[id];
   const issues = issuesFor(map, insights, id);
   const path = pathFromHome(insights, id);
+  const color = colorForPage(page.depth, insights.broken.includes(id));
 
   return (
-    <ScrollArea className="h-full">
-      <div className="flex flex-col gap-4 p-4">
-        <div>
-          <h3 className="text-base font-semibold leading-snug">{page.title ?? page.path}</h3>
-          <a
-            href={page.url}
-            target="_blank"
-            rel="noreferrer"
-            className="break-all text-xs text-muted-foreground underline-offset-2 hover:underline"
-          >
-            {page.url} ↗
-          </a>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 text-sm">
-          <Stat label="Depth" value={page.depth === null ? "Not reachable" : `${page.depth} click${page.depth === 1 ? "" : "s"}`} />
-          <Stat label="Status" value={page.status === null ? "Not fetched" : String(page.status)} />
-          <Stat label="Incoming links" value={String(insights.inDegree[id])} />
-          <Stat label="Outgoing links" value={String(insights.outDegree[id])} />
-        </div>
-
-        <div className="flex flex-wrap gap-1.5">
-          {page.inSitemap ? <Badge variant="secondary">In sitemap</Badge> : <Badge variant="outline">Not in sitemap</Badge>}
-          {page.redirectedTo && <Badge variant="outline">Redirects</Badge>}
-          {id === 0 && <Badge>Homepage</Badge>}
-        </div>
-
-        {issues.length > 0 && (
-          <div className="flex flex-col gap-1.5 rounded-md border border-amber-300/60 bg-amber-50 p-3 text-sm dark:bg-amber-950/30">
-            {issues.map((issue) => (
-              <p key={issue.kind}>⚠ {issue.text}</p>
-            ))}
-          </div>
-        )}
-
-        <div className="flex flex-col gap-1">
-          <h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Path from homepage</h4>
-          {path.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No path: no crawled page links here.</p>
-          ) : (
-            <p className="text-sm leading-relaxed">
-              {path.map((pid, i) => (
-                <span key={pid}>
-                  {i > 0 && <span className="text-muted-foreground"> → </span>}
-                  <button type="button" className="underline-offset-2 hover:underline" onClick={() => onSelect(pid)}>
-                    {pid === 0 ? "Home" : map.pages[pid].path}
-                  </button>
-                </span>
-              ))}
-            </p>
-          )}
-        </div>
-
-        <Separator />
-        <PageList title="Linked from" ids={insights.incoming[id]} map={map} onSelect={onSelect} />
-        <Separator />
-        <PageList title="Links to" ids={insights.outgoing[id]} map={map} onSelect={onSelect} />
+    <div className="flex h-full flex-col">
+      <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-3">
+        <button
+          type="button"
+          onClick={onClose}
+          className={`inline-flex items-center gap-1.5 rounded-md text-sm text-muted-foreground transition-colors hover:text-foreground ${FOCUS_RING}`}
+        >
+          <svg viewBox="0 0 16 16" className="size-3.5" aria-hidden>
+            <path d="M10 4L6 8l4 4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          Site overview
+        </button>
+        <kbd className="rounded border border-border px-1.5 text-[11px] text-muted-foreground">Esc</kbd>
       </div>
-    </ScrollArea>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex flex-col gap-5 p-5">
+          <div className="flex gap-3">
+            <span
+              aria-hidden
+              className="mt-1.5 size-3 shrink-0 rounded-full"
+              style={{ backgroundColor: color, boxShadow: `0 0 12px ${color}` }}
+            />
+            <div className="min-w-0">
+              <h3 className="text-lg font-semibold leading-snug tracking-tight">{page.title ?? page.path}</h3>
+              <a
+                href={page.url}
+                target="_blank"
+                rel="noreferrer"
+                className={`break-all text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline ${FOCUS_RING}`}
+              >
+                {page.url} ↗
+              </a>
+            </div>
+          </div>
+
+          <dl className="grid grid-cols-2 gap-2">
+            <Stat
+              label="Clicks from home"
+              value={page.depth === null ? "Not reachable" : id === 0 ? "Homepage" : String(page.depth)}
+            />
+            <Stat label="Status" value={page.status === null ? "Not fetched" : String(page.status)} />
+            <Stat label="Links in" value={String(insights.inDegree[id])} />
+            <Stat label="Links out" value={String(insights.outDegree[id])} />
+          </dl>
+
+          <div className="flex flex-wrap gap-1.5 text-xs">
+            <Tag>{page.inSitemap ? "In sitemap" : "Not in sitemap"}</Tag>
+            {page.redirectedTo && <Tag>Redirects</Tag>}
+          </div>
+
+          {issues.length > 0 && (
+            <ul className="flex flex-col gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm leading-relaxed">
+              {issues.map((issue) => (
+                <li key={issue.kind}>{issue.text}</li>
+              ))}
+            </ul>
+          )}
+
+          <section className="flex flex-col gap-2">
+            <h4 className="text-sm font-semibold">Path from homepage</h4>
+            {path.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No path: no crawled page links here.</p>
+            ) : (
+              <ol className="flex flex-wrap items-center gap-1 text-xs">
+                {path.map((pid, i) => (
+                  <li key={pid} className="flex items-center gap-1">
+                    {i > 0 && (
+                      <svg viewBox="0 0 16 16" className="size-3 text-muted-foreground" aria-hidden>
+                        <path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onSelect(pid)}
+                      className={`max-w-[200px] truncate rounded-full border px-2.5 py-1 transition-colors ${FOCUS_RING} ${
+                        pid === id ? "border-primary/50 bg-primary/15 font-semibold" : "border-border bg-card hover:bg-muted"
+                      }`}
+                    >
+                      {pid === 0 ? "Home" : map.pages[pid].path}
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+
+          <PageList title="Linked from" lineColor={EDGE_IN_COLOR} ids={insights.incoming[id]} {...{ map, insights, onSelect }} />
+          <PageList title="Links to" lineColor={EDGE_OUT_COLOR} ids={insights.outgoing[id]} {...{ map, insights, onSelect }} />
+        </div>
+      </div>
+    </div>
   );
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border p-2">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="font-medium">{value}</div>
+    <div className="rounded-xl border border-border bg-card px-4 py-3">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="mt-1 text-lg font-semibold tabular-nums tracking-tight">{value}</dd>
     </div>
   );
+}
+
+function Tag({ children }: { children: React.ReactNode }) {
+  return <span className="rounded-full border border-border bg-card px-2.5 py-1 text-muted-foreground">{children}</span>;
 }

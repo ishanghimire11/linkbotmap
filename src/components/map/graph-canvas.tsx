@@ -6,7 +6,7 @@
 //  - "tree":    each page under the page it's first reached from, radial rings by depth
 
 import type Graph from "graphology";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type Sigma from "sigma";
 
 import type { SiteMap } from "@/lib/crawler/types";
@@ -53,6 +53,19 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight, vi
     neighbors: new Set<string>(),
     highlightSet: null as Set<string> | null,
   });
+  // Rebuild the graph when the theme toggles, so canvas colors follow it.
+  const [dark, setDark] = useState(
+    () => typeof document !== "undefined" && document.documentElement.classList.contains("dark"),
+  );
+  useEffect(() => {
+    const root = document.documentElement;
+    const read = () => setDark(root.classList.contains("dark"));
+    read();
+    const observer = new MutationObserver(read);
+    observer.observe(root, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+
   const onSelectRef = useRef(onSelect);
   useEffect(() => {
     onSelectRef.current = onSelect;
@@ -75,8 +88,7 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight, vi
       ]);
       if (cancelled || !containerRef.current) return;
 
-      // Colors that depend on the theme (read once per build; switching theme re-opens fine).
-      const dark = document.documentElement.classList.contains("dark");
+      // Colors that depend on the theme.
       const edgeColor = dark ? "#2a3459" : EDGE_COLOR;
       const fadedColor = dark ? "#1c2442" : FADED_COLOR;
 
@@ -120,6 +132,42 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight, vi
         labelRenderedSizeThreshold: 15,
         labelSize: 12,
         labelColor: { color: dark ? "#c3c9de" : "#52525b" },
+        // Canvas text uses the page's font (Schibsted Grotesk) instead of Arial.
+        labelFont: getComputedStyle(document.body).fontFamily,
+        labelWeight: "500",
+        // Hover label: a theme-colored pill instead of sigma's default white box.
+        defaultDrawNodeHover: (context, data, settings) => {
+          const size = settings.labelSize;
+          context.font = `600 ${size}px ${settings.labelFont}`;
+          const label = data.label ?? "";
+          const padX = 8;
+          const textWidth = label ? context.measureText(label).width : 0;
+          const x = data.x + data.size + 6;
+          const h = size + 12;
+          const y = data.y - h / 2;
+
+          // Ring around the node
+          context.beginPath();
+          context.arc(data.x, data.y, data.size + 3, 0, Math.PI * 2);
+          context.fillStyle = dark ? "rgba(140,123,255,0.35)" : "rgba(91,63,217,0.25)";
+          context.fill();
+          context.beginPath();
+          context.arc(data.x, data.y, data.size, 0, Math.PI * 2);
+          context.fillStyle = data.color;
+          context.fill();
+
+          if (!label) return;
+          context.beginPath();
+          context.roundRect(x, y, textWidth + padX * 2, h, h / 2);
+          context.fillStyle = dark ? "#10172f" : "#ffffff";
+          context.strokeStyle = dark ? "#2a3459" : "#dbe1ec";
+          context.lineWidth = 1;
+          context.fill();
+          context.stroke();
+          context.fillStyle = dark ? "#e9ecf6" : "#121733";
+          context.textBaseline = "middle";
+          context.fillText(label, x + padX, data.y + 0.5);
+        },
         zIndex: true,
 
         nodeReducer: (node, data) => {
@@ -175,12 +223,14 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight, vi
       });
 
       sigma.on("enterNode", ({ node }) => {
+        containerRef.current?.style.setProperty("cursor", "pointer");
         stateRef.current.hovered = node;
         stateRef.current.neighbors = new Set(graph.neighbors(node));
         sigma.refresh({ skipIndexation: true });
       });
       sigma.on("leaveNode", () => {
         stateRef.current.hovered = null;
+        containerRef.current?.style.removeProperty("cursor");
         const sel = stateRef.current.selected;
         stateRef.current.neighbors = sel ? new Set(graph.neighbors(sel)) : new Set();
         sigma.refresh({ skipIndexation: true });
@@ -216,7 +266,7 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight, vi
       sigmaRef.current = null;
       graphRef.current = null;
     };
-  }, [map, insights, view]);
+  }, [map, insights, view, dark]);
 
   // Selection changed: update neighbors, restyle, fly the camera there.
   useEffect(() => {
@@ -250,5 +300,37 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight, vi
     sigmaRef.current?.refresh({ skipIndexation: true });
   }, [highlight, insights]);
 
-  return <div ref={containerRef} className="h-full w-full" />;
+  const camera = () => sigmaRef.current?.getCamera();
+
+  return (
+    <div className="relative h-full w-full">
+      <div ref={containerRef} className="h-full w-full cursor-grab active:cursor-grabbing" />      <div className="absolute bottom-4 right-4 z-10 flex flex-col overflow-hidden rounded-2xl border border-border bg-card/80 backdrop-blur-md">
+        <ZoomButton label="Zoom in" onClick={() => camera()?.animatedZoom({ duration: 250 })}>
+          <path d="M8 3.5v9M3.5 8h9" />
+        </ZoomButton>
+        <ZoomButton label="Zoom out" onClick={() => camera()?.animatedUnzoom({ duration: 250 })}>
+          <path d="M3.5 8h9" />
+        </ZoomButton>
+        <ZoomButton label="Fit whole map" onClick={() => camera()?.animatedReset({ duration: 350 })}>
+          <path d="M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3" />
+        </ZoomButton>
+      </div>
+    </div>
+  );
+}
+
+function ZoomButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className="flex size-9 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&+&]:border-t [&+&]:border-border"
+    >
+      <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        {children}
+      </svg>
+    </button>
+  );
 }

@@ -95,13 +95,13 @@ export function PagesTable({ map, insights, visibleIds, selectedId, onSelect }: 
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 border-b px-4 py-3 pt-14">
+    <div className="flex h-full flex-col bg-background">
+      <div className="flex items-center gap-3 border-b border-border px-4 pb-3 pt-[4.5rem]">
         <Input
           placeholder="Search by title or URL…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className="h-8 max-w-sm"
+          className="h-9 max-w-sm rounded-full px-4"
           aria-label="Search pages"
         />
         <span className="text-xs text-muted-foreground">
@@ -110,7 +110,7 @@ export function PagesTable({ map, insights, visibleIds, selectedId, onSelect }: 
         <Button
           variant="outline"
           size="sm"
-          className="ml-auto h-8"
+          className="ml-auto h-9 rounded-full px-4"
           onClick={() => downloadCsv(pagesToCsv(map, insights, rows), `${map.site}-pages.csv`)}
         >
           Export CSV

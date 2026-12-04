@@ -211,3 +211,10 @@
   .demo-node, .demo-edge, .demo-ring, .demo-callout { animation: none; }
   .demo-pulse { display: none; }
 }
+
+/* Map screen: a faint survey grid with a soft glow in the middle. */
+.map-stage {
+  background:
+    radial-gradient(ellipse 55% 50% at 50% 50%, color-mix(in srgb, var(--glow) 40%, transparent), transparent 75%),
+    radial-gradient(circle, var(--border) 1px, transparent 1.3px) 0 0 / 24px 24px;
+}
