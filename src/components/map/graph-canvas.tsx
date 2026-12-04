@@ -127,20 +127,24 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight }: 
           const st = stateRef.current;
           const focus = st.hovered ?? st.selected;
           const res = { ...data };
-          if (focus) {
-            const source = graph.source(edge);
-            const target = graph.target(edge);
-            if (source === focus) {
-              res.color = EDGE_OUT_COLOR;
-              res.size = 1.2;
-            } else if (target === focus) {
-              res.color = EDGE_IN_COLOR;
-              res.size = 1.2;
-            } else {
-              res.hidden = true;
-            }
-          } else if (st.highlightSet) {
-              res.hidden = true;         
+
+          // No page hovered/selected: hide all edges. The map is just dots.
+          if (!focus) {
+            res.hidden = true;
+            return res;
+          }
+
+          // A page is focused: show only its links.
+          const source = graph.source(edge);
+          const target = graph.target(edge);
+          if (source === focus) {
+            res.color = EDGE_OUT_COLOR; // links FROM this page
+            res.size = 1.2;
+          } else if (target === focus) {
+            res.color = EDGE_IN_COLOR; // links TO this page
+            res.size = 1.2;
+          } else {
+            res.hidden = true;
           }
           return res;
         },
