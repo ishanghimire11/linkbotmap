@@ -128,3 +128,86 @@
     @apply font-sans;
   }
 }
+/* Link Map theme: keep this block LAST so it overrides shadcn defaults. */
+
+:root {
+  --background: #f5f7fb;
+  --foreground: #121733;
+  --card: #ffffff;
+  --card-foreground: #121733;
+  --popover: #ffffff;
+  --popover-foreground: #121733;
+  --primary: #5b3fd9;
+  --primary-foreground: #ffffff;
+  --secondary: #e8ecf5;
+  --secondary-foreground: #121733;
+  --muted: #e8ecf5;
+  --muted-foreground: #5a6380;
+  --accent: #e8ecf5;
+  --accent-foreground: #121733;
+  --destructive: #d61f45;
+  --border: #dbe1ec;
+  --input: #dbe1ec;
+  --ring: #5b3fd9;
+  --band: #eaeef6; /* alternate section background */
+  --glow: rgba(91, 63, 217, 0.18);
+}
+
+.dark {
+  --background: #0a0f1f; /* night navy */
+  --foreground: #e9ecf6;
+  --card: #10172f;
+  --card-foreground: #e9ecf6;
+  --popover: #10172f;
+  --popover-foreground: #e9ecf6;
+  --primary: #8c7bff;
+  --primary-foreground: #0a0f1f;
+  --secondary: #172042;
+  --secondary-foreground: #e9ecf6;
+  --muted: #172042;
+  --muted-foreground: #9aa3bd;
+  --accent: #172042;
+  --accent-foreground: #e9ecf6;
+  --destructive: #ff5c7a;
+  --border: #1f2849;
+  --input: #273055;
+  --ring: #8c7bff;
+  --band: #0e1429;
+  --glow: rgba(140, 123, 255, 0.45);
+}
+
+/* Glowing map: nodes light up like a city at night (dark mode only). */
+.dark .glow-map circle:not(.demo-pulse) {
+  filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.28)) drop-shadow(0 0 10px var(--glow));
+}
+.dark .glow-map line {
+  filter: drop-shadow(0 0 3px var(--glow));
+}
+
+/* Hero map: grows ring by ring, like the crawl. One orchestrated moment. */
+@keyframes demo-pop {
+  from { opacity: 0; transform: scale(0.2); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes demo-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes demo-pulse {
+  0% { opacity: 0.8; transform: scale(1); }
+  100% { opacity: 0; transform: scale(2.6); }
+}
+.demo-node { animation: demo-pop 480ms cubic-bezier(0.2, 0.8, 0.2, 1.2) both; }
+.demo-edge, .demo-ring, .demo-callout { animation: demo-fade 500ms ease-out both; }
+.demo-pulse { animation: demo-pulse 1.8s ease-out 2.6s infinite both; }
+
+/* Static copies of the demo map (e.g. in the Views window) don't animate. */
+.demo-static .demo-node,
+.demo-static .demo-edge,
+.demo-static .demo-ring,
+.demo-static .demo-callout { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-node, .demo-edge, .demo-ring, .demo-callout { animation: none; }
+  .demo-pulse { display: none; }
+}

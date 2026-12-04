@@ -75,6 +75,11 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight, vi
       ]);
       if (cancelled || !containerRef.current) return;
 
+      // Colors that depend on the theme (read once per build; switching theme re-opens fine).
+      const dark = document.documentElement.classList.contains("dark");
+      const edgeColor = dark ? "#2a3459" : EDGE_COLOR;
+      const fadedColor = dark ? "#1c2442" : FADED_COLOR;
+
       const graph = new GraphCtor({ type: "directed", multi: false });
       const maxDepth = map.limits.maxDepth;
       const brokenSet = new Set(insights.broken);
@@ -107,14 +112,14 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight, vi
       for (const [from, to] of edges) {
         const s = String(from);
         const t = String(to);
-        if (!graph.hasEdge(s, t)) graph.addEdge(s, t, { color: EDGE_COLOR, size: isTree ? 0.6 : 0.4 });
+        if (!graph.hasEdge(s, t)) graph.addEdge(s, t, { color: edgeColor, size: isTree ? 0.6 : 0.4 });
       }
 
       const sigma = new SigmaCtor(graph, containerRef.current, {
         hideEdgesOnMove: !isTree,
         labelRenderedSizeThreshold: 15,
         labelSize: 12,
-        labelColor: { color: "#52525b" },
+        labelColor: { color: dark ? "#c3c9de" : "#52525b" },
         zIndex: true,
 
         nodeReducer: (node, data) => {
@@ -128,12 +133,12 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight, vi
             } else if (st.neighbors.has(node)) {
               res.zIndex = 1;
             } else {
-              res.color = FADED_COLOR;
+              res.color = fadedColor;
               res.label = "";
               res.zIndex = 0;
             }
           } else if (st.highlightSet && !st.highlightSet.has(node)) {
-            res.color = FADED_COLOR;
+            res.color = fadedColor;
             res.label = "";
           } else if (st.highlightSet) {
             res.zIndex = 1;
