@@ -11,9 +11,18 @@ import { computeInsights } from "@/lib/graph/insights";
 import { downloadMapJson } from "@/lib/storage/maps";
 
 import { BROKEN_COLOR, DEPTH_COLORS, ORPHAN_COLOR } from "./colors";
-import { GraphCanvas, type HighlightMode } from "./graph-canvas";
+import { GraphCanvas, type GraphView, type HighlightMode } from "./graph-canvas";
 import { IssuesPanel } from "./issues-panel";
 import { PagePanel } from "./page-panel";
+import { PagesTable } from "./pages-table";
+
+type View = GraphView | "table";
+
+const VIEWS: { view: View; label: string }[] = [
+  { view: "tree", label: "Tree" },
+  { view: "network", label: "Map" },
+  { view: "table", label: "Table" },
+];
 
 const MODES: { mode: HighlightMode; label: string }[] = [
   { mode: "all", label: "All pages" },
@@ -27,6 +36,7 @@ export function MapView({ map }: { map: SiteMap }) {
   const insights = useMemo(() => computeInsights(map), [map]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [highlight, setHighlight] = useState<HighlightMode>("all");
+  const [view, setView] = useState<View>("tree");
 
   // Esc clears the selection.
   useEffect(() => {
@@ -36,6 +46,18 @@ export function MapView({ map }: { map: SiteMap }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // Pages matching the current highlight button (the table shows only these).
+  const highlightIds: number[] | null =
+    highlight === "orphans"
+      ? insights.orphans
+      : highlight === "weak"
+        ? insights.weak
+        : highlight === "deep"
+          ? insights.deep
+          : highlight === "broken"
+            ? insights.broken
+            : null;
 
   const counts: Record<HighlightMode, number> = {
     all: map.pages.length,
@@ -58,7 +80,20 @@ export function MapView({ map }: { map: SiteMap }) {
             {new Date(map.crawledAt).toLocaleString()} in {Math.round(map.durationMs / 1000)}s
           </p>
         </div>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 items-center gap-2">
+          <div className="flex rounded-md border p-0.5">
+            {VIEWS.map((v) => (
+              <Button
+                key={v.view}
+                size="sm"
+                variant={view === v.view ? "default" : "ghost"}
+                className="h-7 px-3 text-xs"
+                onClick={() => setView(v.view)}
+              >
+                {v.label}
+              </Button>
+            ))}
+          </div>
           <Button variant="outline" size="sm" onClick={() => downloadMapJson(map)}>
             Download JSON
           </Button>
@@ -84,15 +119,27 @@ export function MapView({ map }: { map: SiteMap }) {
             ))}
           </div>
 
-          <GraphCanvas
-            map={map}
-            insights={insights}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-            highlight={highlight}
-          />
-
-          <Legend />
+          {view === "table" ? (
+            <PagesTable
+              map={map}
+              insights={insights}
+              visibleIds={highlightIds}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+            />
+          ) : (
+            <>
+              <GraphCanvas
+                map={map}
+                insights={insights}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                highlight={highlight}
+                view={view}
+              />
+              <Legend />
+            </>
+          )}
         </div>
 
         <aside className="w-[360px] shrink-0 border-l">

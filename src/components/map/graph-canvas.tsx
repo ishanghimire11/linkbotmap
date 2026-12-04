@@ -1,7 +1,9 @@
 "use client";
 
-// The interactive WebGL graph: graphology (data) + sigma (rendering) +
-// ForceAtlas2 running in a Web Worker (layout), so the page never freezes.
+// The interactive WebGL graph: graphology (data) + sigma (rendering).
+// Two views:
+//  - "network": all links, positioned by ForceAtlas2 in a Web Worker
+//  - "tree":    each page under the page it's first reached from, radial rings by depth
 
 import type Graph from "graphology";
 import { useEffect, useRef } from "react";
@@ -9,6 +11,7 @@ import type Sigma from "sigma";
 
 import type { SiteMap } from "@/lib/crawler/types";
 import type { Insights } from "@/lib/graph/insights";
+import { computeTreeLayout } from "@/lib/graph/tree-layout";
 
 import {
   colorForPage,
@@ -19,6 +22,7 @@ import {
 } from "./colors";
 
 export type HighlightMode = "all" | "orphans" | "deep" | "weak" | "broken";
+export type GraphView = "network" | "tree";
 
 type Props = {
   map: SiteMap;
@@ -26,6 +30,7 @@ type Props = {
   selectedId: number | null;
   onSelect: (id: number | null) => void;
   highlight: HighlightMode;
+  view: GraphView;
 };
 
 type Layout = { start: () => void; stop: () => void; kill: () => void };
@@ -35,7 +40,7 @@ function labelFor(title: string | null, path: string): string {
   return t || path;
 }
 
-export function GraphCanvas({ map, insights, selectedId, onSelect, highlight }: Props) {
+export function GraphCanvas({ map, insights, selectedId, onSelect, highlight, view }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sigmaRef = useRef<Sigma | null>(null);
   const graphRef = useRef<Graph | null>(null);
@@ -53,11 +58,12 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight }: 
     onSelectRef.current = onSelect;
   }, [onSelect]);
 
-  // Build the graph + renderer once per map.
+  // Build the graph + renderer. Rebuilds when the map or the view changes.
   useEffect(() => {
     let cancelled = false;
     let layout: Layout | null = null;
     let stopTimer: ReturnType<typeof setTimeout> | undefined;
+    const isTree = view === "tree";
 
     (async () => {
       // Dynamic imports: these libraries need the browser (WebGL, workers).
@@ -72,29 +78,41 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight }: 
       const graph = new GraphCtor({ type: "directed", multi: false });
       const maxDepth = map.limits.maxDepth;
       const brokenSet = new Set(insights.broken);
+      const tree = isTree ? computeTreeLayout(map, insights) : null;
 
       for (const p of map.pages) {
-        // Start nodes on rings by depth (orphans outside) so the layout settles fast.
-        const ring = p.depth ?? maxDepth + 2;
-        const angle = Math.random() * Math.PI * 2;
-        const radius = ring * 10 + Math.random() * 4;
+        let x: number;
+        let y: number;
+        if (tree) {
+          ({ x, y } = tree.positions[p.id]);
+        } else {
+          // Start nodes on rings by depth (orphans outside) so ForceAtlas2 settles fast.
+          const ring = p.depth ?? maxDepth + 2;
+          const angle = Math.random() * Math.PI * 2;
+          const radius = ring * 10 + Math.random() * 4;
+          x = Math.cos(angle) * radius;
+          y = Math.sin(angle) * radius;
+        }
         graph.addNode(String(p.id), {
-          x: Math.cos(angle) * radius,
-          y: Math.sin(angle) * radius,
+          x,
+          y,
           size: Math.min(3 + Math.sqrt(insights.inDegree[p.id]) * 1.6, 22),
           color: colorForPage(p.depth, brokenSet.has(p.id)),
           label: labelFor(p.title, p.path),
         });
       }
-      for (const [from, to] of map.links) {
+
+      // Network: every link. Tree: only parent -> child links.
+      const edges = tree ? tree.treeEdges : map.links;
+      for (const [from, to] of edges) {
         const s = String(from);
         const t = String(to);
-        if (!graph.hasEdge(s, t)) graph.addEdge(s, t, { color: EDGE_COLOR, size: 0.4 });
+        if (!graph.hasEdge(s, t)) graph.addEdge(s, t, { color: EDGE_COLOR, size: isTree ? 0.6 : 0.4 });
       }
 
       const sigma = new SigmaCtor(graph, containerRef.current, {
-        hideEdgesOnMove: true,
-        labelRenderedSizeThreshold: 15,        
+        hideEdgesOnMove: !isTree,
+        labelRenderedSizeThreshold: 15,
         labelSize: 12,
         labelColor: { color: "#52525b" },
         zIndex: true,
@@ -128,9 +146,10 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight }: 
           const focus = st.hovered ?? st.selected;
           const res = { ...data };
 
-          // No page hovered/selected: hide all edges. The map is just dots.
+          // Nothing focused: network hides all edges (just dots);
+          // tree keeps its branches visible, since they ARE the structure.
           if (!focus) {
-            res.hidden = true;
+            if (!isTree) res.hidden = true;
             return res;
           }
 
@@ -167,12 +186,21 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight }: 
       sigmaRef.current = sigma;
       graphRef.current = graph;
 
-      // Layout in a Web Worker, then stop once it has settled.
-      const settings = fa2.default.inferSettings(graph);
-      const fa2Layout = new FA2Layout(graph, { settings: { ...settings, slowDown: 5, scalingRatio: 10 } });      
-      layout = fa2Layout;
-      fa2Layout.start();
-      stopTimer = setTimeout(() => layout?.stop(), 2500 + Math.min(graph.order * 8, 6000));
+      // Restore the current selection's neighbors after a rebuild (view switch).
+      const sel = stateRef.current.selected;
+      if (sel && graph.hasNode(sel)) {
+        stateRef.current.neighbors = new Set(graph.neighbors(sel));
+        sigma.refresh({ skipIndexation: true });
+      }
+
+      // Network only: run ForceAtlas2 in a Web Worker, then stop once settled.
+      if (!isTree) {
+        const settings = fa2.default.inferSettings(graph);
+        const fa2Layout = new FA2Layout(graph, { settings: { ...settings, slowDown: 5, scalingRatio: 10 } });
+        layout = fa2Layout;
+        fa2Layout.start();
+        stopTimer = setTimeout(() => fa2Layout.stop(), 2500 + Math.min(graph.order * 8, 6000));
+      }
     })();
 
     return () => {
@@ -183,7 +211,7 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight }: 
       sigmaRef.current = null;
       graphRef.current = null;
     };
-  }, [map, insights]);
+  }, [map, insights, view]);
 
   // Selection changed: update neighbors, restyle, fly the camera there.
   useEffect(() => {

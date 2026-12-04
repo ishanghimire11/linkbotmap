@@ -22,7 +22,7 @@ export type CrawlOptions = {
 };
 
 export const DEFAULT_CRAWL_OPTIONS: Omit<CrawlOptions, "startUrl"> = {
-  maxPages: 300,
+  maxPages: 100,
   maxDepth: 3,
   includeSubdomains: false,
   concurrency: 4,
