@@ -32,7 +32,7 @@ export function useCrawl() {
 
       if (!res.ok || !res.body) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.error ?? `Request failed (${res.status})`);
+        throw new Error(data.error ?? `The server couldn't start the crawl (HTTP ${res.status}). Try again.`);
       }
 
       const reader = res.body.getReader();
@@ -70,13 +70,19 @@ export function useCrawl() {
           }
         }
       }
-      throw new Error("The crawl ended unexpectedly");
+      throw new Error("The connection to the server was lost before the map was finished. Try again.");
     } catch (e) {
       if (controller.signal.aborted) {
         setState({ status: "idle" });
         return null;
       }
-      setState({ status: "error", message: e instanceof Error ? e.message : "Crawl failed" });
+      const message =
+        e instanceof TypeError // fetch() itself failed: offline, or the connection dropped
+          ? "Couldn't reach the Link Map server. Check your connection and try again."
+          : e instanceof Error
+            ? e.message
+            : "Crawl failed";
+      setState({ status: "error", message });
       return null;
     }
   }, []);

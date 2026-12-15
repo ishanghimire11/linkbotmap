@@ -4,14 +4,19 @@
 // localStorage. The inline script in layout.tsx applies it before first paint
 // (no flash of the wrong theme). See lib/theme-script.ts.
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
+
+// Watch the <html> class so every toggle on the page stays in sync.
+function subscribe(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  return () => observer.disconnect();
+}
+const getSnapshot = () => document.documentElement.classList.contains("dark");
+const getServerSnapshot = () => null; // unknown on the server: render no icon
 
 export function ThemeToggle() {
-  const [dark, setDark] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    setDark(document.documentElement.classList.contains("dark"));
-  }, []);
+  const dark = useSyncExternalStore<boolean | null>(subscribe, getSnapshot, getServerSnapshot);
 
   function toggle() {
     const next = !document.documentElement.classList.contains("dark");
@@ -21,7 +26,6 @@ export function ThemeToggle() {
     } catch {
       // private mode: theme just won't persist
     }
-    setDark(next);
   }
 
   return (

@@ -34,18 +34,18 @@ export function Faq() {
     <div className="divide-y divide-border border-y border-border">
       {FAQS.map((f) => (
         <details key={f.q} className="group">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-6 rounded-md py-5 text-lg font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-6 rounded-md py-4 text-[15px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
             {f.q}
             <span
               aria-hidden
-              className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-transform group-open:rotate-45"
+              className="flex size-5 shrink-0 items-center justify-center text-muted-foreground transition-transform group-open:rotate-45"
             >
               <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round">
                 <path d="M8 3v10M3 8h10" />
               </svg>
             </span>
           </summary>
-          <p className="max-w-[44rem] pb-6 leading-relaxed text-muted-foreground">{f.a}</p>
+          <p className="max-w-[40rem] pb-5 text-sm leading-relaxed text-muted-foreground">{f.a}</p>
         </details>
       ))}
     </div>

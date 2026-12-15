@@ -49,6 +49,7 @@ async function runPool<T>(items: T[], limit: number, fn: (item: T) => Promise<vo
 export async function crawlSite(options: CrawlOptions, callbacks: CrawlCallbacks = {}): Promise<SiteMap> {
   const { signal, onProgress } = callbacks;
   const startedAt = Date.now();
+  const deadline = startedAt + options.maxDurationMs;
   const fetchOpts = { userAgent: options.userAgent, timeoutMs: options.requestTimeoutMs, signal };
 
   let typedUrl: string;
@@ -57,12 +58,36 @@ export async function crawlSite(options: CrawlOptions, callbacks: CrawlCallbacks
   } catch {
     throw new CrawlError("That doesn't look like a valid URL");
   }
-  const startRes = await fetchPage(typedUrl, { ...fetchOpts, accept: "html" });
+  let startRes = await fetchPage(typedUrl, { ...fetchOpts, accept: "html" });
+
+  // Typed "example.com" and HTTPS didn't answer? Some small sites are still HTTP-only.
+  const typedProtocol = /^\s*https?:\/\//i.test(options.startUrl);
+  if (!typedProtocol && startRes.status === null && !startRes.error?.startsWith("Blocked")) {
+    checkAborted(signal);
+    const httpUrl = typedUrl.replace(/^https:/, "http:");
+    const httpRes = await fetchPage(httpUrl, { ...fetchOpts, accept: "html" });
+    if (httpRes.status !== null) {
+      startRes = httpRes;
+      typedUrl = httpUrl;
+    }
+  }
+
+  if (startRes.error === "Blocked: non-standard port") {
+    throw new CrawlError("Only regular web addresses can be mapped (no custom ports like :8080).");
+  }
+  if (startRes.error?.startsWith("Blocked")) {
+    throw new CrawlError("That address points to a private network, so it can't be crawled.");
+  }
   if (startRes.error && !startRes.body) {
-    throw new CrawlError(`Couldn't reach ${typedUrl}: ${startRes.error}`);
+    const host = new URL(typedUrl).hostname;
+    throw new CrawlError(
+      startRes.error === "Timed out"
+        ? `${host} took too long to respond. The site may be slow or down. Try again later.`
+        : `We couldn't reach ${host}. Check the address, or the site may be down.`,
+    );
   }
   if (startRes.status !== null && startRes.status >= 400) {
-    throw new CrawlError(`The homepage returned HTTP ${startRes.status}`);
+    throw new CrawlError(homepageErrorMessage(startRes.status));
   }
 
   const startNormalized = normalizeLink(startRes.finalUrl, startRes.finalUrl);
@@ -94,7 +119,8 @@ export async function crawlSite(options: CrawlOptions, callbacks: CrawlCallbacks
   const links: CrawlLink[] = [];
   const external = new Map<string, number>();
   let hitPageLimit = false;
-  let hitDepthLimit = false;  
+  let hitDepthLimit = false;
+  let hitTimeLimit = false;
   let robotsBlocked = 0;
   let fetched = 0;
 
@@ -135,6 +161,11 @@ export async function crawlSite(options: CrawlOptions, callbacks: CrawlCallbacks
 
     let res = prefetched;
     if (!res) {
+      // Out of time: leave the rest unfetched and return a partial map.
+      if (Date.now() >= deadline) {
+        hitTimeLimit = true;
+        return [];
+      }
       await waitTurn();
       checkAborted(signal);
       res = await fetchPage(page.url, { ...fetchOpts, accept: "html" });
@@ -165,7 +196,7 @@ export async function crawlSite(options: CrawlOptions, callbacks: CrawlCallbacks
       let targetId = idByUrl.get(finalKey);
       const isNew = targetId === undefined;
       if (isNew) {
-                if (depth >= options.maxDepth) {
+        if (depth >= options.maxDepth) {
           hitDepthLimit = true; // there are pages deeper than we go
           return [];
         }
@@ -199,7 +230,7 @@ export async function crawlSite(options: CrawlOptions, callbacks: CrawlCallbacks
       let targetId = idByUrl.get(target);
 
       if (targetId === undefined) {
-                if (depth >= options.maxDepth) {
+        if (depth >= options.maxDepth) {
           hitDepthLimit = true;
           return [];
         }
@@ -232,9 +263,12 @@ export async function crawlSite(options: CrawlOptions, callbacks: CrawlCallbacks
   //    Only trustworthy if the crawl wasn't cut short; otherwise "not reached"
   //    may just mean "beyond our page limit".
   let sitemapUrls: string[] = [];
-  const truncated = hitPageLimit || hitDepthLimit;
+  const truncated = hitPageLimit || hitDepthLimit || hitTimeLimit;
   try {
-    sitemapUrls = await loadSitemapUrls(startUrl, robots.sitemaps, options.userAgent, options.requestTimeoutMs, signal);
+    // The sitemap step gets whatever time is left (at most 30s), never more.
+    const budget = Math.max(1_000, Math.min(30_000, deadline + 30_000 - Date.now()));
+    const sitemapSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(budget)]) : AbortSignal.timeout(budget);
+    sitemapUrls = await loadSitemapUrls(startUrl, robots.sitemaps, options.userAgent, options.requestTimeoutMs, sitemapSignal);
   } catch (e) {
     checkAborted(signal);
     void e; // sitemap problems shouldn't fail the whole crawl
@@ -278,7 +312,26 @@ export async function crawlSite(options: CrawlOptions, callbacks: CrawlCallbacks
       sitemapUrls: sitemapUrls.length,
       truncated,
       hitPageLimit,
-      hitDepthLimit,      robotsBlocked,
+      hitDepthLimit,
+      hitTimeLimit,
+      robotsBlocked,
     },
   };
+}
+
+/** Plain-language reason a site's homepage refused us. */
+function homepageErrorMessage(status: number): string {
+  if (status === 401 || status === 403) {
+    return "This site blocks automated tools like Link Map, often through a security service like Cloudflare. If it's your site, allow LinkMapBot in your firewall settings and try again.";
+  }
+  if (status === 404) {
+    return "We couldn't find a homepage at that address. Check the URL and try again.";
+  }
+  if (status === 429) {
+    return "This site is limiting requests right now. Wait a few minutes and try again.";
+  }
+  if (status >= 500) {
+    return `The site's server had an error (HTTP ${status}). It may be down. Try again later.`;
+  }
+  return `The homepage returned an error (HTTP ${status}).`;
 }

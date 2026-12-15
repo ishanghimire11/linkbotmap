@@ -89,8 +89,8 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight, vi
       if (cancelled || !containerRef.current) return;
 
       // Colors that depend on the theme.
-      const edgeColor = dark ? "#2a3459" : EDGE_COLOR;
-      const fadedColor = dark ? "#1c2442" : FADED_COLOR;
+      const edgeColor = dark ? "#2a2a2f" : EDGE_COLOR;
+      const fadedColor = dark ? "#1c1c20" : FADED_COLOR;
 
       const graph = new GraphCtor({ type: "directed", multi: false });
       const maxDepth = map.limits.maxDepth;
@@ -131,7 +131,7 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight, vi
         hideEdgesOnMove: !isTree,
         labelRenderedSizeThreshold: 15,
         labelSize: 12,
-        labelColor: { color: dark ? "#c3c9de" : "#52525b" },
+        labelColor: { color: dark ? "#b4b4bc" : "#52525b" },
         // Canvas text uses the page's font (Schibsted Grotesk) instead of Arial.
         labelFont: getComputedStyle(document.body).fontFamily,
         labelWeight: "500",
@@ -149,7 +149,7 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight, vi
           // Ring around the node
           context.beginPath();
           context.arc(data.x, data.y, data.size + 3, 0, Math.PI * 2);
-          context.fillStyle = dark ? "rgba(140,123,255,0.35)" : "rgba(91,63,217,0.25)";
+          context.fillStyle = dark ? "rgba(237,237,239,0.22)" : "rgba(10,10,11,0.14)";
           context.fill();
           context.beginPath();
           context.arc(data.x, data.y, data.size, 0, Math.PI * 2);
@@ -159,12 +159,12 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight, vi
           if (!label) return;
           context.beginPath();
           context.roundRect(x, y, textWidth + padX * 2, h, h / 2);
-          context.fillStyle = dark ? "#10172f" : "#ffffff";
-          context.strokeStyle = dark ? "#2a3459" : "#dbe1ec";
+          context.fillStyle = dark ? "#121214" : "#ffffff";
+          context.strokeStyle = dark ? "#2c2c31" : "#e8e8ea";
           context.lineWidth = 1;
           context.fill();
           context.stroke();
-          context.fillStyle = dark ? "#e9ecf6" : "#121733";
+          context.fillStyle = dark ? "#ededef" : "#0a0a0b";
           context.textBaseline = "middle";
           context.fillText(label, x + padX, data.y + 0.5);
         },
@@ -304,7 +304,8 @@ export function GraphCanvas({ map, insights, selectedId, onSelect, highlight, vi
 
   return (
     <div className="relative h-full w-full">
-      <div ref={containerRef} className="h-full w-full cursor-grab active:cursor-grabbing" />      <div className="absolute bottom-4 right-4 z-10 flex flex-col overflow-hidden rounded-2xl border border-border bg-card/80 backdrop-blur-md">
+      <div ref={containerRef} className="h-full w-full cursor-grab active:cursor-grabbing" />
+      <div className="absolute bottom-4 right-4 z-10 flex flex-col overflow-hidden rounded-lg border border-border bg-background/90 shadow-sm backdrop-blur">
         <ZoomButton label="Zoom in" onClick={() => camera()?.animatedZoom({ duration: 250 })}>
           <path d="M8 3.5v9M3.5 8h9" />
         </ZoomButton>
@@ -326,7 +327,7 @@ function ZoomButton({ label, onClick, children }: { label: string; onClick: () =
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="flex size-9 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&+&]:border-t [&+&]:border-border"
+      className="flex size-8 items-center justify-center text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&+&]:border-t [&+&]:border-border"
     >
       <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         {children}

@@ -17,18 +17,29 @@ export type CrawlOptions = {
   minRequestIntervalMs: number;
   /** Per-request timeout, in ms. */
   requestTimeoutMs: number;
-  /** User-agent sent to sites. */
+  /** User-agent sent to sites. Should contain BOT_NAME and a link to a page about the bot. */
   userAgent: string;
+  /** Stop starting new requests after this long and return what we have (ms).
+   *  Keeps the crawl inside the host's request time limit. */
+  maxDurationMs: number;
 };
 
+/** The token sites use in robots.txt ("User-agent: LinkMapBot"). */
+export const BOT_NAME = "LinkMapBot";
+
+export function botUserAgent(infoUrl: string): string {
+  return `Mozilla/5.0 (compatible; ${BOT_NAME}/1.0; +${infoUrl})`;
+}
+
 export const DEFAULT_CRAWL_OPTIONS: Omit<CrawlOptions, "startUrl"> = {
-  maxPages: 100,
+  maxPages: 200,
   maxDepth: 3,
   includeSubdomains: false,
   concurrency: 4,
   minRequestIntervalMs: 250, // ~4 requests/sec max
   requestTimeoutMs: 10_000,
-  userAgent: "LinkMapBot/0.1 (+https://example.com/bot)", // TODO: your domain
+  userAgent: botUserAgent("https://example.com/bot"), // the API route replaces this with the real site's /bot page
+  maxDurationMs: 200_000, // the route's maxDuration is 300s: leaves room for the sitemap step and slow last requests
 };
 
 export type CrawlPage = {
@@ -72,6 +83,8 @@ export type SiteMap = {
     truncated: boolean;
     hitPageLimit: boolean;
     hitDepthLimit: boolean;
+    /** Stopped early because the crawl ran out of time. Optional: older saved maps don't have it. */
+    hitTimeLimit?: boolean;
     robotsBlocked: number;
   };
 };

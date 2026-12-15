@@ -1,7 +1,17 @@
 // Fetch one URL safely: manual redirects (each hop SSRF-checked), timeout,
 // and a max body size so a huge file can't eat our memory.
 
-import { isPublicHost } from "./ssrf";
+import { Agent, fetch } from "undici";
+
+import { isAllowedPort, isPublicHost, safeLookup } from "./ssrf";
+
+// Every connection goes through safeLookup, so private addresses are refused
+// at connect time too (not just in the pre-check below).
+const dispatcher = new Agent({
+  connect: { lookup: safeLookup, timeout: 10_000, autoSelectFamily: true }, // try IPv6 and IPv4, like browsers do
+  keepAliveTimeout: 10_000,
+  connections: 16,
+});
 
 const MAX_REDIRECTS = 5;
 const MAX_BODY_BYTES = 5 * 1024 * 1024; // 5 MB is plenty for HTML
@@ -33,7 +43,7 @@ function wantsBody(contentType: string | null, accept: FetchOpts["accept"]): boo
   return ct.startsWith("text/") || ct.includes("xml");
 }
 
-async function readCapped(res: Response, maxBytes: number): Promise<string | null> {
+async function readCapped(res: Awaited<ReturnType<typeof fetch>>, maxBytes: number): Promise<string | null> {
   if (!res.body) return "";
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -62,6 +72,9 @@ export async function fetchPage(url: string, opts: FetchOpts): Promise<FetchResu
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const u = new URL(current);
+    if (!isAllowedPort(u)) {
+      return { finalUrl: current, status: null, contentType: null, body: null, error: "Blocked: non-standard port" };
+    }
     if (!(await isPublicHost(u.hostname))) {
       return { finalUrl: current, status: null, contentType: null, body: null, error: "Blocked: private or unresolvable address" };
     }
@@ -69,9 +82,10 @@ export async function fetchPage(url: string, opts: FetchOpts): Promise<FetchResu
     const timeout = AbortSignal.timeout(opts.timeoutMs);
     const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
 
-    let res: Response;
+    let res: Awaited<ReturnType<typeof fetch>>;
     try {
       res = await fetch(current, {
+        dispatcher,
         redirect: "manual",
         signal,
         headers: {

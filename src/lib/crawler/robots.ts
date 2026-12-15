@@ -3,6 +3,7 @@
 import robotsParser from "robots-parser";
 
 import { fetchPage } from "./fetch-page";
+import { BOT_NAME } from "./types";
 
 export type Robots = {
   isAllowed: (url: string) => boolean;
@@ -26,7 +27,7 @@ export async function loadRobots(
   }
 
   const robots = robotsParser(robotsUrl, res.body);
-  const botName = userAgent.split("/")[0]; // "LinkMapBot"
+  const botName = BOT_NAME; // match "User-agent: LinkMapBot" groups (falls back to "*")
 
   return {
     isAllowed: (url) => robots.isAllowed(url, botName) !== false,

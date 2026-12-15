@@ -96,12 +96,12 @@ export function PagesTable({ map, insights, visibleIds, selectedId, onSelect }: 
 
   return (
     <div className="flex h-full flex-col bg-background">
-      <div className="flex items-center gap-3 border-b border-border px-4 pb-3 pt-[4.5rem]">
+      <div className="flex items-center gap-3 border-b border-border px-4 py-2.5">
         <Input
           placeholder="Search by title or URL…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className="h-9 max-w-sm rounded-full px-4"
+          className="h-8 max-w-xs rounded-md px-3 text-sm"
           aria-label="Search pages"
         />
         <span className="text-xs text-muted-foreground">
@@ -110,7 +110,7 @@ export function PagesTable({ map, insights, visibleIds, selectedId, onSelect }: 
         <Button
           variant="outline"
           size="sm"
-          className="ml-auto h-9 rounded-full px-4"
+          className="ml-auto h-8 rounded-md px-3 text-xs"
           onClick={() => downloadCsv(pagesToCsv(map, insights, rows), `${map.site}-pages.csv`)}
         >
           Export CSV
@@ -124,7 +124,7 @@ export function PagesTable({ map, insights, visibleIds, selectedId, onSelect }: 
               {COLUMNS.map((c) => (
                 <th
                   key={c.key}
-                  className={`px-4 py-2 font-medium text-muted-foreground ${c.numeric ? "text-right" : "text-left"}`}
+                  className={`px-4 py-2 text-xs font-medium text-muted-foreground ${c.numeric ? "text-right" : "text-left"}`}
                   aria-sort={sortKey === c.key ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
                 >
                   <button type="button" onClick={() => toggleSort(c.key)} className="hover:text-foreground">
@@ -133,7 +133,7 @@ export function PagesTable({ map, insights, visibleIds, selectedId, onSelect }: 
                   </button>
                 </th>
               ))}
-              <th className="px-4 py-2 text-left font-medium text-muted-foreground">Issues</th>
+              <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Issues</th>
             </tr>
           </thead>
           <tbody>
@@ -144,7 +144,7 @@ export function PagesTable({ map, insights, visibleIds, selectedId, onSelect }: 
                 <tr
                   key={id}
                   onClick={() => onSelect(id)}
-                  className={`cursor-pointer border-b hover:bg-muted/60 ${selectedId === id ? "bg-muted" : ""}`}
+                  className={`cursor-pointer border-b border-border hover:bg-muted/50 ${selectedId === id ? "bg-muted" : ""}`}
                 >
                   <td className="max-w-[420px] px-4 py-2">
                     <div className="truncate font-medium">{p.title ?? p.path}</div>

@@ -24,7 +24,7 @@ const VIEWS: { view: View; label: string }[] = [
   { view: "table", label: "Table" },
 ];
 
-// Same colors as the landing page's "problems" section, so people learn them once.
+// Same colors as the landing page's findings list, so people learn them once.
 const MODES: { mode: HighlightMode; label: string; color?: string }[] = [
   { mode: "all", label: "All pages" },
   { mode: "orphans", label: "Orphans", color: ORPHAN_COLOR },
@@ -39,6 +39,13 @@ export function MapView({ map }: { map: SiteMap }) {
   const insights = useMemo(() => computeInsights(map), [map]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [highlight, setHighlight] = useState<HighlightMode>("all");
+  // Phones: the side panel becomes a bottom sheet, opened by the bar or by picking a page.
+  const [sheetOpen, setSheetOpen] = useState(false);
+
+  const select = (id: number | null) => {
+    setSelectedId(id);
+    if (id !== null) setSheetOpen(true);
+  };
   const [view, setView] = useState<View>("tree");
 
   // Esc clears the selection.
@@ -70,116 +77,103 @@ export function MapView({ map }: { map: SiteMap }) {
     broken: insights.broken.length,
   };
 
-  const crawled = new Date(map.crawledAt).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const crawled = new Date(map.crawledAt).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+
+  const issueCount = counts.orphans + counts.weak + counts.deep + counts.broken;
+
+  const panel =
+    selectedId === null ? (
+      <IssuesPanel map={map} insights={insights} onSelect={select} />
+    ) : (
+      <PagePanel map={map} insights={insights} id={selectedId} onSelect={select} onClose={() => setSelectedId(null)} />
+    );
 
   return (
-    <div className="flex h-screen flex-col bg-background text-foreground">
+    <div className="flex h-dvh flex-col bg-background text-foreground">
       {/* ── Header ─────────────────────────────────────────── */}
-      <header className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-4 border-b border-border px-4">
+      <header className="grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-border px-3 sm:grid-cols-[1fr_auto_1fr] sm:px-4">
         <div className="flex min-w-0 items-center gap-3">
-          <Link
-            href="/"
-            aria-label="Link Map home"
-            className={`shrink-0 rounded-md ${FOCUS_RING}`}
-          >
+          <Link href="/" aria-label="Link Map home" className={`shrink-0 rounded-md ${FOCUS_RING}`}>
             <LogoMark />
           </Link>
-          <span className="h-6 w-px shrink-0 bg-border" aria-hidden />
-          <div className="min-w-0">
-            <h1 className="truncate text-[15px] font-semibold leading-tight">{map.site}</h1>
-            <p className="truncate text-xs text-muted-foreground">
-              {map.pages.length.toLocaleString()} pages, {map.links.length.toLocaleString()} links. Crawled {crawled} in{" "}
+          <span className="text-muted-foreground/50" aria-hidden>
+            /
+          </span>
+          <div className="flex min-w-0 items-baseline gap-3">
+            <h1 className="truncate text-sm font-medium">{map.site}</h1>
+            <p className="hidden truncate text-xs text-muted-foreground lg:block">
+              {map.pages.length.toLocaleString()} pages · {map.links.length.toLocaleString()} links · {crawled} ·{" "}
               {Math.round(map.durationMs / 1000)}s
             </p>
           </div>
         </div>
 
-        <div role="tablist" aria-label="Map views" className="flex rounded-full border border-border bg-card p-1">
-          {VIEWS.map((v) => (
-            <button
-              key={v.view}
-              type="button"
-              role="tab"
-              aria-selected={view === v.view}
-              onClick={() => setView(v.view)}
-              className={`rounded-full px-4 py-1 text-xs font-semibold transition-colors ${FOCUS_RING} ${
-                view === v.view
-                  ? "bg-primary text-primary-foreground shadow-[0_0_16px_var(--glow)]"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {v.label}
-            </button>
-          ))}
-        </div>
+        <ViewTabs view={view} onChange={setView} className="hidden sm:flex" />
 
-        <div className="flex items-center justify-end gap-2">
-          <ThemeToggle />
+        <div className="flex items-center justify-end gap-1">
           <button
             type="button"
             onClick={() => downloadMapJson(map)}
-            className={`hidden h-9 items-center rounded-full border border-border px-4 text-sm font-medium transition-colors hover:bg-muted sm:inline-flex ${FOCUS_RING}`}
+            aria-label="Download map file"
+            title="Download map file"
+            className={`inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${FOCUS_RING}`}
           >
-            Download map
+            <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />
+            </svg>
           </button>
+          <ThemeToggle />
           <Link
             href="/"
-            className={`inline-flex h-9 items-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 ${FOCUS_RING}`}
+            className={`ml-1 inline-flex h-8 items-center whitespace-nowrap rounded-lg border border-border px-3 text-xs font-medium transition-colors hover:bg-muted ${FOCUS_RING}`}
           >
-            New crawl
+            New map
           </Link>
         </div>
       </header>
 
+      {/* Phones: the view switcher gets its own row */}
+      <div className="flex shrink-0 border-b border-border px-3 py-2 sm:hidden">
+        <ViewTabs view={view} onChange={setView} className="flex w-full [&>button]:flex-1" />
+      </div>
+
+      {/* ── Filters ────────────────────────────────────────── */}
+      <div
+        role="toolbar"
+        aria-label="Highlight pages"
+        className="flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-3"
+      >
+        {MODES.map(({ mode, label, color }) => {
+          const active = highlight === mode;
+          const empty = counts[mode] === 0 && mode !== "all";
+          return (
+            <button
+              key={mode}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setHighlight(mode)}
+              className={`inline-flex h-7 shrink-0 items-center gap-2 rounded-md px-2.5 text-xs transition-colors ${FOCUS_RING} ${
+                active ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:text-foreground"
+              } ${empty && !active ? "opacity-45" : ""}`}
+            >
+              {color && <span aria-hidden className="size-1.5 rounded-full" style={{ backgroundColor: color }} />}
+              {label}
+              <span className="tabular-nums text-muted-foreground">{counts[mode]}</span>
+            </button>
+          );
+        })}
+      </div>
+
       <div className="flex min-h-0 flex-1">
         {/* ── Canvas ───────────────────────────────────────── */}
-        <main className="map-stage relative min-w-0 flex-1">
-          <div
-            role="toolbar"
-            aria-label="Highlight pages"
-            className="absolute left-4 top-4 z-10 flex max-w-[calc(100%-2rem)] flex-wrap gap-1 rounded-2xl border border-border bg-card/80 p-1 backdrop-blur-md"
-          >
-            {MODES.map(({ mode, label, color }) => {
-              const active = highlight === mode;
-              const empty = counts[mode] === 0 && mode !== "all";
-              return (
-                <button
-                  key={mode}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setHighlight(mode)}
-                  className={`inline-flex h-8 items-center gap-2 rounded-xl px-3 text-xs font-medium transition-colors ${FOCUS_RING} ${
-                    active ? "bg-foreground text-background" : "text-foreground/80 hover:bg-muted"
-                  } ${empty && !active ? "opacity-50" : ""}`}
-                >
-                  {color && (
-                    <span
-                      aria-hidden
-                      className="size-2 rounded-full"
-                      style={{ backgroundColor: color, boxShadow: `0 0 8px ${color}` }}
-                    />
-                  )}
-                  {label}
-                  <span className={`tabular-nums ${active ? "opacity-70" : "text-muted-foreground"}`}>
-                    {counts[mode]}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
+        <main className={`relative min-w-0 flex-1 ${view === "table" ? "" : "map-stage"}`}>
           {view === "table" ? (
             <PagesTable
               map={map}
               insights={insights}
               visibleIds={highlightIds}
               selectedId={selectedId}
-              onSelect={setSelectedId}
+              onSelect={select}
             />
           ) : (
             <>
@@ -187,30 +181,71 @@ export function MapView({ map }: { map: SiteMap }) {
                 map={map}
                 insights={insights}
                 selectedId={selectedId}
-                onSelect={setSelectedId}
+                onSelect={select}
                 highlight={highlight}
                 view={view}
               />
               <Legend />
             </>
           )}
+
+          {/* ── Bottom sheet (phones) ──────────────────────── */}
+          {sheetOpen && (
+            <div
+              id="mobile-panel"
+              className="absolute inset-x-0 bottom-0 z-20 h-[70%] overflow-hidden rounded-t-2xl border-t border-border bg-background shadow-[0_-8px_30px_rgba(0,0,0,0.12)] md:hidden"
+            >
+              {panel}
+            </div>
+          )}
         </main>
 
-        {/* ── Side panel ───────────────────────────────────── */}
-        <aside className="hidden w-[380px] shrink-0 border-l border-border bg-[var(--band)] md:block">
-          {selectedId === null ? (
-            <IssuesPanel map={map} insights={insights} onSelect={setSelectedId} />
-          ) : (
-            <PagePanel
-              map={map}
-              insights={insights}
-              id={selectedId}
-              onSelect={setSelectedId}
-              onClose={() => setSelectedId(null)}
-            />
-          )}
-        </aside>
+        {/* ── Side panel (desktop) ─────────────────────────── */}
+        <aside className="hidden w-[340px] shrink-0 border-l border-border bg-background md:block">{panel}</aside>
       </div>
+
+      <button
+        type="button"
+        onClick={() => setSheetOpen((o) => !o)}
+        aria-expanded={sheetOpen}
+        aria-controls="mobile-panel"
+        className={`flex h-12 shrink-0 items-center gap-3 border-t border-border px-4 text-left text-sm md:hidden ${FOCUS_RING}`}
+      >
+        <span className="min-w-0 flex-1 truncate font-medium">
+          {selectedId !== null ? (map.pages[selectedId].title ?? map.pages[selectedId].path) : "Overview"}
+        </span>
+        {selectedId === null && (
+          <span className="text-xs text-muted-foreground">
+            {issueCount} issue{issueCount === 1 ? "" : "s"}
+          </span>
+        )}
+        <svg viewBox="0 0 16 16" className={`size-4 text-muted-foreground transition-transform ${sheetOpen ? "rotate-180" : ""}`} aria-hidden>
+          <path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+function ViewTabs({ view, onChange, className = "" }: { view: View; onChange: (v: View) => void; className?: string }) {
+  return (
+    <div role="tablist" aria-label="Map views" className={`rounded-lg bg-muted p-0.5 ${className}`}>
+      {VIEWS.map((v) => (
+        <button
+          key={v.view}
+          type="button"
+          role="tab"
+          aria-selected={view === v.view}
+          onClick={() => onChange(v.view)}
+          className={`h-7 rounded-md px-3.5 text-xs font-medium transition-colors ${FOCUS_RING} ${
+            view === v.view
+              ? "bg-background text-foreground shadow-sm dark:bg-[#26262a]"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          {v.label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -226,26 +261,22 @@ function Legend() {
     { color: BROKEN_COLOR, label: "Broken" },
   ];
   return (
-    <div className="pointer-events-none absolute bottom-4 left-4 z-10 flex flex-col gap-2 rounded-2xl border border-border bg-card/80 px-4 py-3 text-xs backdrop-blur-md">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {dots.map((d) => (
-          <span key={d.label} className="flex items-center gap-1.5">
-            <span className="size-2 rounded-full" style={{ backgroundColor: d.color, boxShadow: `0 0 6px ${d.color}` }} />
-            {d.label}
-          </span>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
-        <span className="flex items-center gap-1.5">
-          <span className="h-0.5 w-4 rounded-full" style={{ backgroundColor: EDGE_IN_COLOR }} />
-          Links in
+    <div className="pointer-events-none absolute bottom-4 left-4 z-10 flex max-w-[calc(100%-6rem)] flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-background/90 px-3 py-2 text-[11px] text-muted-foreground shadow-sm backdrop-blur">
+      {dots.map((d) => (
+        <span key={d.label} className="flex items-center gap-1.5">
+          <span className="size-1.5 rounded-full" style={{ backgroundColor: d.color }} />
+          {d.label}
         </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-0.5 w-4 rounded-full" style={{ backgroundColor: EDGE_OUT_COLOR }} />
-          Links out
-        </span>
-        <span>Bigger dot, more links in</span>
-      </div>
+      ))}
+      <span aria-hidden className="h-3 w-px bg-border" />
+      <span className="flex items-center gap-1.5">
+        <span className="h-px w-3" style={{ backgroundColor: EDGE_IN_COLOR }} />
+        In
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="h-px w-3" style={{ backgroundColor: EDGE_OUT_COLOR }} />
+        Out
+      </span>
     </div>
   );
 }
@@ -253,7 +284,7 @@ function Legend() {
 // Just the logo's mark (the full Logo includes text and its own link).
 function LogoMark() {
   return (
-    <svg viewBox="0 0 32 32" className="size-7" aria-hidden>
+    <svg viewBox="0 0 32 32" className="size-6" aria-hidden>
       <circle cx="16" cy="16" r="13" className="fill-none stroke-border" strokeDasharray="1.5 3" />
       <path d="M16 16 L16 4.5 M16 16 L26 21.5 M16 16 L6 21.5" className="stroke-foreground/45" strokeWidth="1.5" />
       <circle cx="16" cy="4.5" r="2.6" fill="#2563eb" />
